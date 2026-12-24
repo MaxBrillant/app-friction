@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Friction</string>
+    <string name="watcher_description">Counts each time you leave a chosen app, and archives it once you reach your limit. It only looks at which app is in front, never at what is on screen.</string>
+</resources>

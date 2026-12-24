@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App icon: dark slate background, soft grey mark. Quiet on any home screen. -->
+    <color name="icon_background">#25272B</color>
+    <color name="icon_mark">#9A9EA5</color>
+</resources>
