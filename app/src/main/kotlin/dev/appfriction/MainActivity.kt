@@ -4,8 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Bundle
 import android.provider.Settings
@@ -81,7 +83,7 @@ class MainActivity : Activity() {
     private fun showApps(root: LinearLayout) {
         val prefs = Prefs(this)
         var limits = prefs.limits
-        val apps = installedApps(limits.keys).sortedBy { it.pkg !in limits } // watched first
+        val apps = installedApps(prefs, limits.keys).sortedBy { it.pkg !in limits } // watched first
 
         val adapter = object : BaseAdapter() {
             override fun getCount() = apps.size
@@ -102,9 +104,9 @@ class MainActivity : Activity() {
 
         root.addView(ListView(this).apply {
             this.adapter = adapter
-            val dividerHeight = dividerHeight
-            divider = InsetDrawable(divider, margin, 0, margin, 0) // dividers line up with the text
-            this.dividerHeight = dividerHeight
+            // Plain 1dp dividers that line up exactly with the text (the theme's own has extra inset).
+            divider = InsetDrawable(ColorDrawable((secondary and 0xFFFFFF) or 0x33000000), margin, 0, margin, 0)
+            dividerHeight = dp(1)
             clipToPadding = false // rows scroll under the gesture bar instead of stopping above it
             setOnApplyWindowInsetsListener { v, insets ->
                 v.setPadding(0, 0, 0, insets.getInsets(WindowInsets.Type.systemBars()).bottom)
@@ -133,6 +135,7 @@ class MainActivity : Activity() {
                             .setMessage("You can't change this again until tomorrow.")
                             .setPositiveButton("Save") { _, _ ->
                                 prefs.setLimit(app.pkg, limit)
+                                if (limit != null) prefs.rememberLabel(app.pkg, app.label)
                                 limits = prefs.limits
                                 adapter.notifyDataSetChanged()
                             }
@@ -166,21 +169,29 @@ class MainActivity : Activity() {
 
     private data class App(val pkg: String, val label: String)
 
-    /** Launchable apps, plus watched apps that aren't launchable right now (e.g. archived). */
-    private fun installedApps(watched: Set<String>): List<App> {
+    /**
+     * Apps Android can actually archive, plus watched apps that aren't launchable right now
+     * (e.g. already archived, shown by their remembered name). Same rules as Android's own
+     * archiving: not a system app, and installed by a store that can restore it (e.g. Play Store).
+     */
+    private fun installedApps(prefs: Prefs, watched: Set<String>): List<App> {
         val pm = packageManager
+        val restorers = pm.queryBroadcastReceivers(Intent(Intent.ACTION_UNARCHIVE_PACKAGE), PackageManager.ResolveInfoFlags.of(0))
+            .map { it.activityInfo.packageName }.toSet()
+        fun archivable(info: ApplicationInfo): Boolean {
+            if (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) return false
+            val source = runCatching { pm.getInstallSourceInfo(info.packageName) }.getOrNull() ?: return false
+            return (source.updateOwnerPackageName ?: source.installingPackageName) in restorers
+        }
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val launchable = pm.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0))
             .map { it.activityInfo.applicationInfo }
             .filter { it.packageName != packageName }
             .distinctBy { it.packageName }
+            .filter { it.packageName in watched || archivable(it) }
             .map { App(it.packageName, it.loadLabel(pm).toString()) }
-        val others = (watched - launchable.map { it.pkg }.toSet()).map { pkg ->
-            val label = runCatching {
-                pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ARCHIVED_PACKAGES)).loadLabel(pm)
-            }.getOrDefault(pkg)
-            App(pkg, label.toString())
-        }
+            .onEach { if (it.pkg in watched) prefs.rememberLabel(it.pkg, it.label) }
+        val others = (watched - launchable.map { it.pkg }.toSet()).map { App(it, prefs.label(it) ?: it) }
         return (launchable + others).sortedBy { it.label.lowercase() }
     }
 

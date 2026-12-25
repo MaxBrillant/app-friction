@@ -10,6 +10,15 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Identifies which system app shows the archive confirmation, so only it is confirmed. -->
+        <intent>
+            <action android:name="android.intent.action.UNINSTALL_PACKAGE" />
+            <data android:scheme="package" />
+        </intent>
+        <!-- Finds the stores that can restore archived apps, so only archivable apps are listed. -->
+        <intent>
+            <action android:name="android.intent.action.UNARCHIVE_PACKAGE" />
+        </intent>
     </queries>
 
     <application

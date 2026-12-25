@@ -3,7 +3,7 @@ package dev.appfriction
 import android.content.Context
 import java.time.LocalDate
 
-/** Everything the app stores, all per app: leave limit, leave count, and the day it was last changed. */
+/** Everything the app stores, all per app: leave limit, leave count, the day it was last changed, and its name. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("friction", Context.MODE_PRIVATE)
 
@@ -22,8 +22,15 @@ class Prefs(context: Context) {
         val edit = sp.edit()
             .putStringSet(LIMITS, updated.map { (p, n) -> "$p=$n" }.toSet())
             .putString(CHANGED + pkg, today())
-        if (limit == null) edit.remove(COUNT + pkg)
+        if (limit == null) edit.remove(COUNT + pkg).remove(LABEL + pkg)
         edit.apply()
+    }
+
+    /** Last seen name of a watched app; Android hides archived apps' details from Friction. */
+    fun label(pkg: String): String? = sp.getString(LABEL + pkg, null)
+
+    fun rememberLabel(pkg: String, label: String) {
+        if (label(pkg) != label) sp.edit().putString(LABEL + pkg, label).apply()
     }
 
     /** Records one leave and returns the new total. */
@@ -43,5 +50,6 @@ class Prefs(context: Context) {
         private const val LIMITS = "limits"
         private const val CHANGED = "changed:"
         private const val COUNT = "count:"
+        private const val LABEL = "label:"
     }
 }
